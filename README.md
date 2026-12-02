@@ -10,6 +10,14 @@ Configure fleet defaults and additive spoke readers with `spec.agentRBAC`.
 See [Configuring spoke baseline reader roles](docs/agent-rbac.md) for examples,
 reader-policy restrictions, ownership, and standing-credential prerequisites.
 
+## Optional components
+
+- **[Hub A2A adapter](docs/a2a-adapter.md)** — an A2A protocol front door
+  bridging A2A task semantics onto `AgenticRun` CRs. Lives in its own
+  nested Go module (`a2a-adapter/`) with its own image and kustomize
+  deployment component (`config/a2a-adapter/`); the stock operator build
+  and deployment are unaffected by it.
+
 ## Prerequisites
 
 The following must be installed on the hub cluster before deploying lightspeed-hub:

@@ -1,14 +1,14 @@
 // Package store holds the adapter's in-memory A2A task/context/message
-// records (design §2.2) and the deterministic AgenticRun naming that
-// substitutes for MAS's REJECT_DUPLICATE idempotency.
+// records (the ID mapping rules) and the deterministic AgenticRun naming that
+// substitutes for the orchestrator's REJECT_DUPLICATE idempotency.
 //
 // The store is a CACHE, not the source of truth: every CR-backed task is
-// reconstructible from AgenticRun annotations (restart recovery, design
-// §2.3), so losing this map to a restart costs nothing durable. Records for
+// reconstructible from AgenticRun annotations (restart recovery), so
+// losing this map to a restart costs nothing durable. Records for
 // tasks that never got a CR (auth-required before first submit) are
 // legitimately lost on restart — the caller re-sends.
 //
-// M3 adds per-task SUBSCRIPTIONS (design §7.1): the watch controller
+// The adapter adds per-task SUBSCRIPTIONS (the watch contract): the watch controller
 // projects AgenticRun/Result/Approval changes into records via PutTask, and
 // open message/stream + tasks/resubscribe SSE holds wait on the signal
 // channel instead of polling. PutTask signals only when the caller-visible
@@ -25,10 +25,10 @@ import (
 )
 
 // RunNamePrefix is the AgenticRun name prefix for adapter-created runs
-// (design §4.1: "a2a-<taskId>", deterministic, DNS-safe).
+// (the run mapping: "a2a-<taskId>", deterministic, DNS-safe).
 const RunNamePrefix = "a2a-"
 
-// TaskRecord is the adapter-maintained taskId → run mapping (design §2.2).
+// TaskRecord is the adapter-maintained taskId → run mapping (the ID mapping rules).
 // It never contains token values.
 type TaskRecord struct {
 	TaskID        string
@@ -39,7 +39,7 @@ type TaskRecord struct {
 	Target        string // resolved spec.targetCluster; immutable per task
 	LastMessageID string
 	// HasRun is false only for tasks parked in auth-required BEFORE their
-	// first submit (design §6.2) — no CR exists for them.
+	// first submit (the pre-start expiry check) — no CR exists for them.
 	HasRun bool
 	// PendingRequest holds the joined text of the message that parked the
 	// task in auth-required. When a renewal follow-up finally creates the
@@ -50,14 +50,14 @@ type TaskRecord struct {
 	// refreshed from the CR on every projection; it is authoritative only
 	// for no-run (auth-required) tasks.
 	State string
-	// AuthPaused is the renewal-bridge overlay (design §6.1 step 2): the
+	// AuthPaused is the renewal-bridge overlay (the pause contract step 2): the
 	// bound run observed CredentialsExpired=True (or the pre-start expiry
 	// check parked a not-yet-submitted task). While set, the task projects
 	// auth-required REGARDLESS of the derived phase (the condition does
-	// not participate in DerivePhase, repo C contract).
+	// not participate in DerivePhase, the operator contract).
 	AuthPaused bool
 	// AuthPausedAt is when the CURRENT pause started — the anchor for the
-	// per-pause renewal deadline (design §6.4).
+	// per-pause renewal deadline (the pause bounds).
 	AuthPausedAt time.Time
 	// CredentialPauseObservedAt identifies the CredentialsExpired condition
 	// already handled by this process. A successful renewal clears AuthPaused
@@ -65,20 +65,20 @@ type TaskRecord struct {
 	// or delayed watch replay from re-applying the same pause.
 	CredentialPauseObservedAt time.Time
 	// PauseCount is how many times the bound run has paused for
-	// credentials. Capped by MaxPauses (design §6.4) so a flapping
+	// credentials. Capped by MaxPauses (the pause bounds) so a flapping
 	// credential cannot pause-loop forever.
 	PauseCount int
 	// AdapterTerminal marks a task the ADAPTER itself failed (pause
 	// deadline exhausted, or the pause cap exceeded). The AgenticRun may
-	// still exist (repo C has no bound on a credential pause — it requeues
+	// still exist (the operator has no bound on a credential pause — it requeues
 	// every 30 s indefinitely), but the A2A task is terminal and renewal
-	// must not revive it (design §6.3).
+	// must not revive it (the no-revival rule).
 	AdapterTerminal bool
 	// FailureReason is the adapter-side terminal reason (credential
 	// timeout / pause cap), surfaced as the failed task's status message.
 	FailureReason string
 	// ArtifactIDs is the snapshot of the projected artifact IDs (derived
-	// from Result CR UIDs, design §7.2), for change detection only.
+	// from Result CR UIDs, the phase mapping), for change detection only.
 	ArtifactIDs []string
 	CreatedAt   time.Time
 }
@@ -91,7 +91,7 @@ func (r *TaskRecord) Clone() *TaskRecord {
 }
 
 // ContextRecord maps a contextId to its owning principal and task list
-// (design §2.2: one investigation conversation, owned by the principal).
+// (the ID mapping rules: one investigation conversation, owned by the principal).
 type ContextRecord struct {
 	ContextID string
 	Principal string
@@ -121,7 +121,7 @@ func New() *Store {
 }
 
 // RunName derives the deterministic AgenticRun name from contextId+taskId.
-// This name IS the idempotency key (design §2.2): a duplicate create with
+// This name IS the idempotency key (the ID mapping rules): a duplicate create with
 // the same name is a get, a name collision with a different spec fails
 // closed, and an "uncertain start" retry re-creates with the identical name
 // and identical spec, which the CRD's CEL immutability makes a no-op.
@@ -158,7 +158,7 @@ func (s *Store) All() []*TaskRecord {
 }
 
 // TaskForMessage returns the task a messageId was already delivered to
-// (duplicate-delivery detection, design §2.2: a duplicate messageId returns
+// (duplicate-delivery detection, the ID mapping rules: a duplicate messageId returns
 // the current task record WITHOUT re-submitting).
 func (s *Store) TaskForMessage(messageID string) (*TaskRecord, bool) {
 	s.mu.RLock()

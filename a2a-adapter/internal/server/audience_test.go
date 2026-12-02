@@ -24,7 +24,7 @@ func audienceToken(t *testing.T, aud any) string {
 
 func audienceGuardHandler() *Handler {
 	return &Handler{
-		cfg:  Config{RunTokenAudience: "praxis-spoke-gateway", ExecutionTokenAudience: "praxis-spoke-gateway-exec"},
+		cfg:  Config{RunTokenAudience: "spoke-gateway", ExecutionTokenAudience: "spoke-gateway-exec"},
 		deps: Deps{Logger: slog.New(slog.NewTextHandler(io.Discard, nil))},
 	}
 }
@@ -40,29 +40,29 @@ func TestTokenAudienceDownscopingGuard(t *testing.T) {
 		{
 			name:  "good R string audience",
 			check: h.checkRunTokenAudience,
-			aud:   "praxis-spoke-gateway",
+			aud:   "spoke-gateway",
 		},
 		{
 			name:    "R containing execution audience",
 			check:   h.checkRunTokenAudience,
-			aud:     []string{"praxis-spoke-gateway", "praxis-spoke-gateway-exec"},
+			aud:     []string{"spoke-gateway", "spoke-gateway-exec"},
 			wantErr: "Keycloak did not downscope aud",
 		},
 		{
 			name:  "good R_exec array audience",
 			check: h.checkExecutionTokenAudience,
-			aud:   []string{"praxis-spoke-gateway-exec"},
+			aud:   []string{"spoke-gateway-exec"},
 		},
 		{
 			name:    "R_exec missing execution audience",
 			check:   h.checkExecutionTokenAudience,
-			aud:     "praxis-spoke-gateway",
+			aud:     "spoke-gateway",
 			wantErr: "requested execution audience",
 		},
 		{
 			name:    "R_exec containing run audience",
 			check:   h.checkExecutionTokenAudience,
-			aud:     []string{"praxis-spoke-gateway-exec", "praxis-spoke-gateway"},
+			aud:     []string{"spoke-gateway-exec", "spoke-gateway"},
 			wantErr: "forbidden run-token audience",
 		},
 	}
@@ -90,7 +90,7 @@ func TestTokenAudiencesRejectsMalformedClaim(t *testing.T) {
 	for _, token := range []string{
 		audienceToken(t, nil),
 		audienceToken(t, 42),
-		audienceToken(t, []any{"praxis-spoke-gateway", 42}),
+		audienceToken(t, []any{"spoke-gateway", 42}),
 	} {
 		if _, err := auth.TokenAudiences(token); err == nil {
 			t.Errorf("TokenAudiences(%q) succeeded, want fail-closed error", token)
@@ -100,9 +100,9 @@ func TestTokenAudiencesRejectsMalformedClaim(t *testing.T) {
 
 func TestAudienceRejectionLogsFingerprintOnly(t *testing.T) {
 	var logs bytes.Buffer
-	token := audienceToken(t, []string{"praxis-spoke-gateway", "praxis-spoke-gateway-exec"})
+	token := audienceToken(t, []string{"spoke-gateway", "spoke-gateway-exec"})
 	h := &Handler{
-		cfg:  Config{RunTokenAudience: "praxis-spoke-gateway", ExecutionTokenAudience: "praxis-spoke-gateway-exec"},
+		cfg:  Config{RunTokenAudience: "spoke-gateway", ExecutionTokenAudience: "spoke-gateway-exec"},
 		deps: Deps{Logger: slog.New(slog.NewTextHandler(&logs, nil))},
 	}
 	if err := h.checkRunTokenAudience(token); err == nil {

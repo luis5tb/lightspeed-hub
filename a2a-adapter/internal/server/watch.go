@@ -18,13 +18,13 @@ import (
 	"github.com/openshift/lightspeed-hub/a2a-adapter/internal/store"
 )
 
-// Watcher is the M3 watch controller (design §6 renewal bridge, §7 status
-// flow-back, §5.5 terminal-run Secret cleanup). It is fed by the
+// Watcher is the watch controller (the renewal contract renewal bridge, status
+// flow-back, terminal-run Secret cleanup). It is fed by the
 // controller-runtime informer glue (internal/watch) in production and
 // directly by tests; every entry point re-projects the affected task into
 // the store, and the store signals open SSE streams.
 //
-// It NEVER writes conditions on runs (design §6.1: the adapter's only
+// It NEVER writes conditions on runs (the pause contract: the adapter's only
 // resume-relevant write is the run-token Secret) and never touches token
 // values.
 type Watcher struct {
@@ -59,8 +59,8 @@ func (h *Handler) NewWatcher() (*Watcher, error) {
 	return &Watcher{cfg: h.cfg, deps: h.deps, log: h.deps.Logger, locks: h.locks, cleanups: map[string]terminalCleanup{}}, nil
 }
 
-// Start runs the sweeper loop (pause deadlines, §6.4; cleanup due-times,
-// §5.5) until ctx is cancelled.
+// Start runs the sweeper loop (pause deadlines,; cleanup due-times,
+// ) until ctx is cancelled.
 func (w *Watcher) Start(ctx context.Context) {
 	ticker := time.NewTicker(w.cfg.SweepInterval)
 	defer ticker.Stop()
@@ -130,7 +130,7 @@ func (w *Watcher) reconcileRunLocked(ctx context.Context, runName, expectedUID, 
 
 	rec, ok := w.deps.Store.Task(taskID)
 	if !ok {
-		// Lazy rehydration (design §2.3) — same shape as the handler's
+		// Lazy rehydration (restart and stream semantics) — same shape as the handler's
 		// findTask, for events that arrive before any A2A read.
 		rec = recordFromRun(current)
 	} else if rec.RunUID != "" && rec.RunUID != string(current.UID) {
@@ -148,7 +148,7 @@ func (w *Watcher) reconcileRunLocked(ctx context.Context, runName, expectedUID, 
 
 	terminal := RunTerminalPhase(current)
 
-	// §5.5: terminal → schedule Secret cleanup after the grace period;
+	//: terminal → schedule Secret cleanup after the grace period;
 	// non-terminal (including the revision re-open edge) → cancel it.
 	if terminal {
 		w.scheduleCleanupAt(current, rec, now)
@@ -163,7 +163,7 @@ func (w *Watcher) reconcileRunLocked(ctx context.Context, runName, expectedUID, 
 		w.log.Error("reconcile execution token after run event", "run", current.Name, "run_uid", string(current.UID), "error", err)
 	}
 
-	// §6.1 steps 1-2: CredentialsExpired=True on a non-terminal run pauses
+	// steps 1-2: CredentialsExpired=True on a non-terminal run pauses
 	// the EXISTING task (auth-required overlay), never a new task.
 	if !terminal && CredentialsExpired(current) {
 		condition := findCondition(current, agenticv1alpha1.AgenticRunConditionCredentialsExpired)
@@ -180,12 +180,12 @@ func (w *Watcher) reconcileRunLocked(ctx context.Context, runName, expectedUID, 
 		if !rec.AuthPaused && conditionAt.After(rec.CredentialPauseObservedAt) {
 			rec.CredentialPauseObservedAt = conditionAt
 			rec.PauseCount++
-			// Persist the counter on the CR (§6.4 durability): a restart
+			// Persist the counter on the CR: a restart
 			// or crash-looping adapter must not reset the pause cap. The
 			// annotation is restored by recordFromRun on rehydration.
 			w.persistPauseCount(ctx, current, rec.PauseCount)
 			if rec.PauseCount > w.cfg.MaxPauses {
-				// §6.4: total-pause cap — a flapping credential must not
+				//: total-pause cap — a flapping credential must not
 				// pause-loop forever.
 				rec.AdapterTerminal = true
 				rec.FailureReason = fmt.Sprintf(
@@ -211,7 +211,7 @@ func (w *Watcher) reconcileRunLocked(ctx context.Context, runName, expectedUID, 
 		rec.AuthPausedAt = time.Time{}
 	}
 
-	// §6.4, restart-durable: a rehydrated pause whose ORIGINAL anchor
+	//, restart-durable: a rehydrated pause whose ORIGINAL anchor
 	// (the condition's lastTransitionTime, restored by recordFromRun) is
 	// already older than the renewal timeout fails immediately — not on
 	// the next sweeper tick. Without this, a restart mid-pause would
@@ -247,7 +247,7 @@ func executionFinished(runCR *agenticv1alpha1.AgenticRun) bool {
 
 // RunDeleted handles the AgenticRun informer's delete events: the task's
 // subscribers must wake (their next projection observes TaskNotFound per
-// design §2.3 result retention), and any run-token Secret still standing
+// restart and stream semantics result retention), and any run-token Secret still standing
 // is removed — the adapter-written Secret carries no owner ref, so it
 // would otherwise outlive the run.
 func (w *Watcher) RunDeleted(ctx context.Context, runCR *agenticv1alpha1.AgenticRun) {
@@ -266,7 +266,7 @@ func (w *Watcher) RunDeleted(ctx context.Context, runCR *agenticv1alpha1.Agentic
 }
 
 // ObjectChanged fans a Result CR or AgenticRunApproval event onto the
-// parent run's task (design §7.1: results and approvals are watched to
+// parent run's task (the watch contract: results and approvals are watched to
 // re-project artifacts and approval state). AgenticRun events are
 // dispatched straight to RunChanged.
 func (w *Watcher) ObjectChanged(ctx context.Context, obj interface{}) {
@@ -283,7 +283,7 @@ func (w *Watcher) ObjectChanged(ctx context.Context, obj interface{}) {
 	case *agenticv1alpha1.EscalationResult:
 		w.runChangedByName(ctx, o.Spec.AgenticRunName)
 	case *agenticv1alpha1.AgenticRunApproval:
-		// 1:1 with the run — same name, same namespace (repo C
+		// 1:1 with the run — same name, same namespace (the operator
 		// agenticrunapproval_types.go).
 		w.runChangedByName(ctx, o.Name)
 	}
@@ -300,7 +300,7 @@ func (w *Watcher) runChangedByName(ctx context.Context, runName string) {
 	w.RunChanged(ctx, runCR)
 }
 
-// expirePauseIfDueAt fails a task whose renewal-pause deadline (§6.4) has
+// expirePauseIfDueAt fails a task whose renewal-pause deadline has
 // passed: the pause's ORIGINAL anchor (AuthPausedAt — condition
 // lastTransitionTime when rehydrated) plus RenewalTimeout. Shared by the
 // locked lifecycle reconciler and Sweep with their authoritative clock.
@@ -321,7 +321,7 @@ func (w *Watcher) expirePauseIfDueAt(rec *store.TaskRecord, now time.Time) bool 
 	return true
 }
 
-// persistPauseCount stamps the §6.4 pause counter onto the run CR as the
+// persistPauseCount stamps the pause counter onto the run CR as the
 // a2a.lightspeed.io/credential-pauses annotation (see server.recordFromRun
 // for the read-back). Runs as the adapter SA (RBAC: patch on agenticruns).
 // Best-effort on failure: the in-memory count still applies until the
@@ -344,8 +344,8 @@ func (w *Watcher) persistPauseCount(ctx context.Context, runCR *agenticv1alpha1.
 	}
 }
 
-// Sweep enforces the §6.4 pause deadlines, execution-token reconciliation,
-// and the §5.5 cleanup due-times.
+// Sweep enforces the pause deadlines, execution-token reconciliation,
+// and the cleanup due-times.
 // It is exported so tests can drive it deterministically with a controlled
 // clock; Start drives it on a ticker in production.
 func (w *Watcher) Sweep(ctx context.Context, now time.Time) {

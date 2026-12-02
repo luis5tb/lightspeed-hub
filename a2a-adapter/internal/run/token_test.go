@@ -23,7 +23,7 @@ func newTestRun(uid, target string) *agenticv1alpha1.AgenticRun {
 	}
 }
 
-// TestWriteTokenSecretContract asserts the exact repo C contract:
+// TestWriteTokenSecretContract asserts the exact the operator contract:
 // ls-run-token-{runUID}, key token-a (non-empty), labels
 // hub.openshift.io/agentic-run={uid} and hub.openshift.io/spoke-cluster={target}.
 func TestWriteTokenSecretContract(t *testing.T) {
@@ -73,9 +73,9 @@ func TestWriteTokenSecretValidation(t *testing.T) {
 	}
 }
 
-// TestWriteTokenSecretRenewalPreservesLabels asserts design §5.3: renewing
+// TestWriteTokenSecretRenewalPreservesLabels asserts the binding contract: renewing
 // OUR OWN Secret rewrites only token-a; labels and the resourceVersion
-// change naturally (repo C's resume signal).
+// change naturally (the operator's resume signal).
 func TestWriteTokenSecretRenewalPreservesLabels(t *testing.T) {
 	secrets := newFakeSecrets()
 	w := &TokenWriter{Secrets: secrets, Namespace: "test-ns", Identity: "adapter-sa"}
@@ -100,12 +100,12 @@ func TestWriteTokenSecretRenewalPreservesLabels(t *testing.T) {
 		t.Errorf("renewal must not touch labels: before=%v after=%v", before.Labels, after.Labels)
 	}
 	if after.ResourceVersion == beforeRV {
-		t.Error("resourceVersion must change on renewal (repo C resume signal)")
+		t.Error("resourceVersion must change on renewal (the operator resume signal)")
 	}
 }
 
 // TestWriteTokenSecretSameValueNoOp: a renewal whose token value is
-// byte-identical to the current Secret's is a no-op — repo C's resume
+// byte-identical to the current Secret's is a no-op — the operator's resume
 // signal is the resourceVersion, which only an actual VALUE change bumps.
 // A caller retrying an unchanged token must not depend on an RV bump that
 // never happens.
@@ -126,7 +126,7 @@ func TestWriteTokenSecretSameValueNoOp(t *testing.T) {
 	}
 	after := secrets.get("test-ns", RunTokenSecretName("uid-4"))
 	if after.ResourceVersion != beforeRV {
-		t.Errorf("resourceVersion changed on a same-value renewal (%s -> %s): repo C would resume on a token that did not change",
+		t.Errorf("resourceVersion changed on a same-value renewal (%s -> %s): the operator would resume on a token that did not change",
 			beforeRV, after.ResourceVersion)
 	}
 
@@ -139,7 +139,7 @@ func TestWriteTokenSecretSameValueNoOp(t *testing.T) {
 		t.Errorf("token-a = %q, want the new value", after.Data[RunTokenKey])
 	}
 	if after.ResourceVersion == beforeRV {
-		t.Error("resourceVersion must change on a real renewal (repo C resume signal)")
+		t.Error("resourceVersion must change on a real renewal (the operator resume signal)")
 	}
 }
 
@@ -236,7 +236,7 @@ func keys(data map[string][]byte) []string {
 	return out
 }
 
-// TestWriteTokenSecretForeignTakeover asserts design §5.6: a Secret the
+// TestWriteTokenSecretForeignTakeover asserts the Secret ownership rules: a Secret the
 // adapter did not write is overwritten wholesale, never consumed.
 func TestWriteTokenSecretForeignTakeover(t *testing.T) {
 	secrets := newFakeSecrets()

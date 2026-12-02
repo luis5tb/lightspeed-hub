@@ -63,7 +63,7 @@ func writeSelfSignedCert(t *testing.T, dir string) (certPath, keyPath string) {
 }
 
 // newTestMux is the production HTTP surface in miniature: /healthz, the
-// same handler main() serves there.
+// same handler main serves there.
 func newTestMux() *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.Handle("/healthz", server.HealthHandler())
@@ -71,7 +71,7 @@ func newTestMux() *http.ServeMux {
 }
 
 // TestServeTLS pins the production shape: with both --tls-cert-file and
-// --tls-key-file set, serve() must speak TLS (an https client gets /healthz
+// --tls-key-file set, serve must speak TLS (an https client gets /healthz
 // 200; a plain-HTTP client does NOT).
 func TestServeTLS(t *testing.T) {
 	dir := t.TempDir()

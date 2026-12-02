@@ -9,7 +9,7 @@ import (
 )
 
 // SVIDSource supplies a short-lived SPIFFE JWT-SVID to authenticate the
-// adapter's Keycloak exchange client (design §3.2: "SVID client_assertion
+// adapter's Keycloak exchange client (the token exchange: "SVID client_assertion
 // requested with the realm issuer as audience").
 //
 // The SVID is a client credential of the ADAPTER, not of the caller; it never
@@ -30,7 +30,7 @@ func (f SVIDSourceFunc) FetchJWTSVID(ctx context.Context, audience string) (stri
 
 // WorkloadAPISVIDSource fetches JWT-SVIDs from the SPIFFE Workload API
 // (ZTWIM/SPIRE) over a unix domain socket. This is the Go counterpart of
-// ACME's spiffe.WorkloadApiClient usage in agents/acme_agent/src/acme_agent/auth.py
+// the reference SPIFFE Workload API usage
 // (_spiffe_jwt_svid) — reference only, the shapes match by protocol, not by
 // code.
 type WorkloadAPISVIDSource struct {
@@ -43,7 +43,7 @@ var _ SVIDSource = (*WorkloadAPISVIDSource)(nil)
 
 // FetchJWTSVID fetches a one-shot JWT-SVID for the audience from the
 // Workload API. SVIDs live for minutes, so each exchange call fetches a
-// fresh one — no caching, matching ACME's behavior.
+// fresh one — no caching, matching the reference behavior.
 func (s *WorkloadAPISVIDSource) FetchJWTSVID(ctx context.Context, audience string) (string, error) {
 	svid, err := workloadapi.FetchJWTSVID(ctx, jwtsvid.Params{Audience: audience},
 		workloadapi.WithAddr("unix://"+s.SocketPath))

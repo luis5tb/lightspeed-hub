@@ -34,7 +34,7 @@ func captureLogger(buf *bytes.Buffer) *slog.Logger {
 
 // newFakeKeycloak returns an httptest TLS server recording the last received
 // form and responding with the given status and body. TLS because the
-// exchanger enforces https-only token endpoints (callers pass srv.Client()
+// exchanger enforces https-only token endpoints (callers pass srv.Client
 // as HTTPClient to trust the self-signed test cert).
 func newFakeKeycloak(t *testing.T, status int, body string, lastForm *url.Values) *httptest.Server {
 	t.Helper()

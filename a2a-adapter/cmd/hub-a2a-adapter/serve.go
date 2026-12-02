@@ -8,7 +8,7 @@ import (
 )
 
 // serve serves srv on ln, wrapping it in TLS when both --tls-cert-file and
-// --tls-key-file are set (the production shape: praxis-proxy's a2aUpstream
+// --tls-key-file are set (the production shape: the gateway proxy's a2aUpstream
 // hop connects over TLS and verifies the OpenShift service-serving CA) and
 // serving plain HTTP otherwise (local dev only).
 func serve(ln net.Listener, srv *http.Server, cfg *config.Config) error {

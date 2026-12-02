@@ -14,7 +14,7 @@ import (
 )
 
 // Annotations the adapter stamps on every AgenticRun it creates. They are
-// the restart-recovery record (design §2.3): the store is reconstructible
+// the restart-recovery record (restart and stream semantics): the store is reconstructible
 // from the CR list plus these annotations. None of them ever carries a
 // token value.
 const (
@@ -24,7 +24,7 @@ const (
 	AnnotationMessageID  = "a2a.lightspeed.io/message-id"
 	AnnotationTarget     = "a2a.lightspeed.io/target-cluster"
 	AnnotationWrittenRun = "a2a.lightspeed.io/created-by" // adapter identity, provenance
-	// AnnotationCredentialPauses persists the §6.4 pause counter on the
+	// AnnotationCredentialPauses persists the pause counter on the
 	// run CR so a restart (or crash-looping adapter) cannot reset the
 	// max-credential-pauses cap. Written by the watch controller whenever
 	// the count changes; read back on rehydration (server.recordFromRun).
@@ -39,7 +39,7 @@ const (
 )
 
 // ErrRunCollision means a deterministic run name already exists with a
-// DIFFERENT spec — a taskId collision. Fails closed (design §2.2): never a
+// DIFFERENT spec — a taskId collision. Fails closed (the ID mapping rules): never a
 // silent second run.
 var ErrRunCollision = errors.New("agenticrun name collision: existing run with different spec")
 
@@ -47,24 +47,24 @@ var ErrRunCollision = errors.New("agenticrun name collision: existing run with d
 // principal validated by the handler; it is masked as TaskNotFound.
 var ErrRevisionNotOwned = errors.New("agenticrun ownership changed before revision")
 
-// Creator maps an A2A submission onto an AgenticRun (design §4.1).
+// Creator maps an A2A submission onto an AgenticRun (the run mapping).
 //
-// Mapping decisions (design §4.1, restated):
-//   - every run includes analysis, execution, and verification steps. The
-//     cluster ApprovalPolicy gates execution for human approval; the adapter
-//     does not create analysis-only runs based on request content.
-//   - request = the A2A message's text parts, joined verbatim.
-//   - revisionFeedback (the CRD's built-in same-run refinement path) is the
-//     adapter's "revise" follow-up DataPart.
-//   - LLM credentials, agents (beyond the analysis agent name), approval
-//     policies: NOT the adapter's spec to fill; they come from the
-//     cluster-scoped Agent/LLMProvider/ApprovalPolicy CRs.
+// Mapping decisions (the run mapping, restated):
+// - every run includes analysis, execution, and verification steps. The
+// cluster ApprovalPolicy gates execution for human approval; the adapter
+// does not create analysis-only runs based on request content.
+// - request = the A2A message's text parts, joined verbatim.
+// - revisionFeedback (the CRD's built-in same-run refinement path) is the
+// adapter's "revise" follow-up DataPart.
+// - LLM credentials, agents (beyond the analysis agent name), approval
+// policies: NOT the adapter's spec to fill; they come from the
+// cluster-scoped Agent/LLMProvider/ApprovalPolicy CRs.
 type Creator struct {
-	// Namespace is where AgenticRuns are created (repo C operator
-	// namespace; design §8.3 / Q4).
+	// Namespace is where AgenticRuns are created (the operator
+	// namespace; the single-namespace deployment).
 	Namespace string
 	// AgentName is spec.analysis.agent. The CRD requires analysis
-	// (MinProperties=1 on the step), so the design doc's literal
+	// (MinProperties=1 on the step), so the specification's literal
 	// "analysis: {}" would be rejected by the API server — the agent name
 	// is set explicitly, defaulting to the CRD's documented default agent
 	// "default" (agenticrun_types.go: AgenticRunStep.Agent).
@@ -109,14 +109,14 @@ func (c *Creator) NewRun(in NewRunInput) *agenticv1alpha1.AgenticRun {
 	}
 }
 
-// Submit performs create-or-get (design §2.2's REJECT_DUPLICATE
+// Submit performs create-or-get (the ID mapping rules's REJECT_DUPLICATE
 // substitute):
-//   - fresh create succeeds → the run is returned with its server-assigned
-//     UID;
-//   - AlreadyExists with an identical spec → an "uncertain start" retry;
-//     the existing run is returned (no second run);
-//   - AlreadyExists with a different spec → ErrRunCollision (taskId
-//     collision; the API server's CEL immutability is the backstop).
+// - fresh create succeeds → the run is returned with its server-assigned
+// UID;
+// - AlreadyExists with an identical spec → an "uncertain start" retry;
+// the existing run is returned (no second run);
+// - AlreadyExists with a different spec → ErrRunCollision (taskId
+// collision; the API server's CEL immutability is the backstop).
 func (c *Creator) Submit(ctx context.Context, rc RunClient, run *agenticv1alpha1.AgenticRun) (*agenticv1alpha1.AgenticRun, error) {
 	if err := rc.CreateRun(ctx, run); err == nil {
 		return run, nil
@@ -144,7 +144,7 @@ func sameSpec(a, b *agenticv1alpha1.AgenticRun) bool {
 }
 
 // SubmitRevision patches spec.revisionFeedback on an existing run — the
-// CRD's built-in "same run, refined question" path (design §4.1): patching
+// CRD's built-in "same run, refined question" path (the run mapping): patching
 // bumps generation and triggers re-analysis with the feedback appended.
 // rc must be the adapter-SA client, and principal must already have passed
 // task ownership/context/target validation in the handler.

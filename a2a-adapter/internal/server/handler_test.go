@@ -47,7 +47,7 @@ type fakeKube struct {
 	uid, rv                  int
 	created                  int // AgenticRun create calls
 	secWritt                 int // Secret create+update calls
-	secDel                   int // Secret delete calls (§5.5 cleanup)
+	secDel                   int // Secret delete calls
 	order                    []string
 	failApproval             bool
 	failAfterApprovalPersist bool
@@ -417,7 +417,7 @@ type harness struct {
 	clock   *testClock
 }
 
-// newHarness builds the full M3 stack against the fake kube: HTTP handler
+// newHarness builds the full stack against the fake kube: HTTP handler
 // + watch controller sharing one store, with the fake informer delivery
 // wired through fakeKube.notify.
 func newHarness(t *testing.T) *harness {
@@ -496,7 +496,7 @@ func newHarnessFull(t *testing.T, kube *fakeKube, clock *testClock, tune func(*C
 	mux := http.NewServeMux()
 	mux.Handle("/healthz", HealthHandler())
 	cardHandler := ServeAgentCard(AgentCard(CardConfig{
-		Name: "lightspeed-hub", URL: "https://praxis/hub-adapter", Version: "0.1.0",
+		Name: "lightspeed-hub", URL: "https://gateway/hub-adapter", Version: "0.1.0",
 		SkillID: "cluster-investigation", SkillName: "investigate",
 	}))
 	for _, p := range AgentCardPaths {
@@ -670,7 +670,7 @@ var expiredToken = makeToken("acme-agent", testNow.Add(-time.Hour).Unix())
 // ---- tests -----------------------------------------------------------------
 
 // Happy path: message/send creates EXACTLY ONE AgenticRun and ONE run-token
-// Secret with the exact repo C contract, and returns a submitted task.
+// Secret with the exact the operator contract, and returns a submitted task.
 func TestMessageSendHappyPath(t *testing.T) {
 	h := newHarness(t)
 
@@ -843,7 +843,7 @@ func TestRenewalFollowUpCreatesRunWithOriginalRequest(t *testing.T) {
 	}
 }
 
-// Target rules (design §4.2): conflicts are rejected, no CR.
+// Target rules: conflicts are rejected, no CR.
 func TestTargetRejections(t *testing.T) {
 	h := newHarness(t)
 	// Conflict: header says spoke-a, metadata says spoke-b.
@@ -1003,7 +1003,7 @@ func TestTargetAllowList(t *testing.T) {
 }
 
 // Agent card served at every well-known path, including the /a2a-prefixed
-// one praxis-proxy's pass-through route forwards unchanged.
+// one the gateway proxy's pass-through route forwards unchanged.
 func TestAgentCardServed(t *testing.T) {
 	h := newHarness(t)
 	for _, path := range []string{"/.well-known/agent-card.json", "/a2a/.well-known/agent-card.json"} {
@@ -1056,7 +1056,7 @@ func TestAgentCardDescribesApprovalRequestContract(t *testing.T) {
 	}
 }
 
-// tasks/get reflects the CR's status via the (minimal M2) mapping.
+// tasks/get reflects the CR's status via the (minimal) mapping.
 func TestTasksGetReflectsCRStatus(t *testing.T) {
 	h := newHarness(t)
 	resultTask(t, sendMessage(t, h, userMessage("m1", "t1", "c1", "q",
@@ -1081,14 +1081,14 @@ func TestTasksGetReflectsCRStatus(t *testing.T) {
 	}
 
 	// Proposed (Analyzed=True) → input-required: the approval-decision
-	// DataPart path answers it (design §7.2, M3).
+	// DataPart path answers it (the phase mapping).
 	h.kube.setConditions(runName, metav1.Condition{
 		Type: agenticv1alpha1.AgenticRunConditionAnalyzed, Status: metav1.ConditionTrue,
 		Reason: "AnalysisComplete", Message: "options ready",
 	})
 	decoded, _ = h.rpc(t, "tasks/get", map[string]any{"id": "t1"}, freshToken, nil)
 	if got := taskState(resultTask(t, decoded)); got != "input-required" {
-		t.Errorf("proposed run maps to %q, want input-required (M3 §7.2 mapping)", got)
+		t.Errorf("proposed run maps to %q, want input-required (phase mapping)", got)
 	}
 }
 
@@ -1177,8 +1177,8 @@ func TestMessageSendReturnsInputRequiredWithoutWaiting(t *testing.T) {
 	}
 }
 
-// tasks/cancel: not-supported for live tasks (design Q6), terminal state
-// returned for finished ones (design §2.3).
+// tasks/cancel: not-supported for live tasks (the unresolved stop semantics), terminal state
+// returned for finished ones (restart and stream semantics).
 func TestTasksCancel(t *testing.T) {
 	h := newHarness(t)
 	resultTask(t, sendMessage(t, h, userMessage("m1", "t1", "c1", "q",
@@ -1205,7 +1205,7 @@ func TestTasksCancel(t *testing.T) {
 	}
 }
 
-// Ownership (design §5.6): a different principal gets TaskNotFound, never
+// Ownership (the Secret ownership rules): a different principal gets TaskNotFound, never
 // the task and never AccessDenied.
 func TestOwnershipMasking(t *testing.T) {
 	h := newHarness(t)
@@ -1698,7 +1698,7 @@ func TestExecutionDecisionSuppressesStaleProposedGate(t *testing.T) {
 }
 
 // Target immutability on follow-up: a mismatched target is rejected, not
-// OR-matched (design §5.6).
+// OR-matched (the Secret ownership rules).
 func TestFollowUpTargetImmutable(t *testing.T) {
 	h := newHarness(t)
 	resultTask(t, sendMessage(t, h, userMessage("m1", "t1", "c1", "q",
@@ -1798,8 +1798,8 @@ func TestRunTokenExchangerStoresRunToken(t *testing.T) {
 }
 
 func TestRunTokenAudienceGuardRejectsExecutionAudienceBeforeInitialWrite(t *testing.T) {
-	const readAudience = "praxis-spoke-gateway"
-	const execAudience = "praxis-spoke-gateway-exec"
+	const readAudience = "spoke-gateway"
+	const execAudience = "spoke-gateway-exec"
 	badRunToken := audienceToken(t, []string{readAudience, execAudience})
 	h := newHarnessFull(t, newFakeKube(), &testClock{t: testNow}, func(c *Config) {
 		c.RunTokenAudience = readAudience
@@ -1827,8 +1827,8 @@ func TestRunTokenAudienceGuardRejectsExecutionAudienceBeforeInitialWrite(t *test
 }
 
 func TestRunTokenAudienceGuardRejectsExecutionAudienceBeforeRenewalWrite(t *testing.T) {
-	const readAudience = "praxis-spoke-gateway"
-	const execAudience = "praxis-spoke-gateway-exec"
+	const readAudience = "spoke-gateway"
+	const execAudience = "spoke-gateway-exec"
 	goodRunToken := audienceToken(t, readAudience)
 	badRunToken := audienceToken(t, []string{readAudience, execAudience})
 	runEx := &sequenceExchanger{tokens: []string{goodRunToken, badRunToken}}
@@ -1920,7 +1920,7 @@ func TestExecutionApprovalReplayAfterOptionTrimmingAndRecovery(t *testing.T) {
 	}
 	resultTask(t, sendMessage(t, h, decision("m-first-approval"), freshToken, nil))
 
-	// Repo C trims all options except the selected one after it observes the
+	// The operator trims all options except the selected one after it observes the
 	// approval. A replay still carries the original option index (1).
 	h.kube.mutateObject("analysis-t-replay-trim", func(obj ctrlclient.Object) {
 		analysis := obj.(*agenticv1alpha1.AnalysisResult)
@@ -2445,8 +2445,8 @@ func TestExecutionApprovalRenewalClearsAdapterPauseOverlay(t *testing.T) {
 }
 
 func TestExecutionApprovalAudienceGuardWritesNeitherTokenNorApproval(t *testing.T) {
-	const readAudience = "praxis-spoke-gateway"
-	const execAudience = "praxis-spoke-gateway-exec"
+	const readAudience = "spoke-gateway"
+	const execAudience = "spoke-gateway-exec"
 	goodRunToken := audienceToken(t, readAudience)
 	badExecutionToken := audienceToken(t, []string{execAudience, readAudience})
 	runEx := &sequenceExchanger{tokens: []string{goodRunToken, audienceToken(t, readAudience)}}

@@ -1,11 +1,11 @@
-# Internal-only Service by design (design doc §1): the adapter is reachable
-# ONLY through the Praxis policy gateway. This component deliberately
+# Internal-only Service: the adapter is reachable
+# ONLY through the policy gateway. This component deliberately
 # renders NO Route — do not add one; see README.md in this directory.
 #
 # TLS: the annotation makes OpenShift's service-ca operator mint a serving
 # certificate (Secret keys tls.crt/tls.key, rotated by the operator) for
 # this Service; the Deployment mounts that Secret and the adapter serves
-# TLS on 8443 (praxis-proxy's a2aUpstream hop connects over TLS and
+# TLS on 8443 (the gateway proxy's upstream hop connects over TLS and
 # verifies the service-serving CA). NOTE: the annotation VALUE is the
 # literal Secret name — kustomize's namePrefix does NOT rewrite it — so the
 # Deployment below mounts the same unprefixed name.

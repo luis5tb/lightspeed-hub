@@ -56,7 +56,7 @@ func (f *flakyKube) listCalls() int {
 }
 
 // iotimeoutErr is a transport timeout as client-go surfaces it (a
-// net.Error whose Timeout() is true), not an apierrors.StatusError.
+// net.Error whose Timeout is true), not an apierrors.StatusError.
 type iotimeoutErr struct{}
 
 func (iotimeoutErr) Error() string   { return "i/o timeout" }

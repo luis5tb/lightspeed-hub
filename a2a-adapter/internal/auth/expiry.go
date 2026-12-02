@@ -1,7 +1,7 @@
-// Package auth implements the hub adapter's M1 authentication contract:
-// the RFC 8693 A→H token exchange (design §3.2, adapter-fallback placement),
-// the local Token A expiry pre-check (design §6.2, write side), and the
-// protected Token A handoff sources (design §3.3).
+// Package auth implements the hub adapter's authentication contract:
+// the RFC 8693 A→H token exchange (the token exchange, adapter-fallback placement),
+// the local Token A expiry pre-check (the pre-start expiry check, write side), and the
+// protected Token A handoff sources (the caller credential handoff).
 //
 // Invariant enforced throughout this package: token VALUES are never logged,
 // never embedded in errors, and never returned in API responses. Logging uses
@@ -20,7 +20,7 @@ import (
 
 // ErrNoExpiry indicates the JWT payload carries no exp claim, so a local
 // expiry pre-check is impossible. Callers should treat this as "cannot
-// pre-check" and let the authoritative validators (Praxis / Keycloak)
+// pre-check" and let the authoritative validators (the gateway / Keycloak)
 // decide, rather than failing the request.
 var ErrNoExpiry = fmt.Errorf("jwt has no exp claim")
 
@@ -33,7 +33,7 @@ var ErrMalformedToken = fmt.Errorf("malformed jwt")
 // SECURITY: this is a cheap, local inspection ONLY. It is used to read
 // binding metadata (sub, iss, exp) for pre-checks and record binding — the
 // authoritative signature/issuer/audience validation happens upstream at
-// Praxis and at Keycloak. Never make an authorization decision from these
+// the gateway and at Keycloak. Never make an authorization decision from these
 // claims alone.
 func UnverifiedClaims(token string) (map[string]any, error) {
 	parts := strings.Split(token, ".")
@@ -106,7 +106,7 @@ func TokenExpiry(token string) (time.Time, error) {
 	return time.Unix(int64(expFloat), 0), nil
 }
 
-// Expired is the local Token A pre-start expiry check (design §6.2, write
+// Expired is the local Token A pre-start expiry check (the pre-start expiry check, write
 // side): before a token is written into a run-token Secret (or an AgenticRun
 // is created behind it), check whether it is already dead.
 //
@@ -116,7 +116,7 @@ func TokenExpiry(token string) (time.Time, error) {
 // are certainly dead (pod starts hours later behind approvals). A small
 // grace after exp avoids spuriously rejecting tokens minted on a host whose
 // clock runs slightly behind ours; a token that is genuinely stale is still
-// caught by Praxis / the spoke gateway, and repo C's CredentialsExpired
+// caught by the policy gateway / the spoke gateway, and the operator's CredentialsExpired
 // pause machinery handles the residual case. The authoritative decision is
 // never made here.
 func Expired(token string, now time.Time, skew time.Duration) (bool, error) {
@@ -129,7 +129,7 @@ func Expired(token string, now time.Time, skew time.Duration) (bool, error) {
 
 // Fingerprint returns a short, non-reversible identifier for a token, safe
 // for logs and audit lines. Format: "fp:" + first 12 hex chars of SHA-256.
-// This mirrors ACME's token_fingerprint convention (agents/acme_agent).
+// This mirrors the reference fingerprint convention.
 func Fingerprint(token string) string {
 	sum := sha256.Sum256([]byte(token))
 	return "fp:" + hex.EncodeToString(sum[:])[:12]

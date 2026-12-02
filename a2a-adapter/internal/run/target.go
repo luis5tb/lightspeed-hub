@@ -8,13 +8,13 @@ import (
 )
 
 // MetadataTargetKey is the structured-data key carrying the target cluster
-// (design §4.2: the caller passes the target as structured data — message
+// (the target rules: the caller passes the target as structured data — message
 // metadata or a DataPart — NEVER as an LLM-constructed header value; the
 // mapping from tool-argument value to transport header is deterministic
 // code in the caller, not prompt text).
 const MetadataTargetKey = "targetCluster"
 
-// Target resolution errors (design §4.2 rule 2: reject duplicate/conflicting
+// Target resolution errors (the target rules rule 2: reject duplicate/conflicting
 // target headers — the pinned router OR-matches repeated header values, so
 // a multi-valued header must be a protocol error, and the adapter check is
 // defense-in-depth behind the gateway's own rejection).
@@ -41,15 +41,15 @@ func IsDNSLabel(s string) bool {
 	return dnsLabelPattern.MatchString(s)
 }
 
-// ResolveTarget applies the deterministic target rules (design §4.2):
+// ResolveTarget applies the deterministic target rules:
 //
-//   - headerValues: the inbound transport header (X-Hub-Cluster by
-//     default). MORE THAN ONE header value is always rejected — repeated
-//     values are the OR-match hazard, even if equal.
-//   - metadataTarget: message.Metadata[targetCluster], if present.
-//   - dataParts: data parts of the message; each may carry a
-//     targetCluster key. More than one data part carrying the key is a
-//     duplicate.
+// - headerValues: the inbound transport header (X-Hub-Cluster by
+// default). MORE THAN ONE header value is always rejected — repeated
+// values are the OR-match hazard, even if equal.
+// - metadataTarget: message.Metadata[targetCluster], if present.
+// - dataParts: data parts of the message; each may carry a
+// targetCluster key. More than one data part carrying the key is a
+// duplicate.
 //
 // Across sources: equal values are accepted (a caller may set both header
 // and metadata deterministically from the same tool argument); differing

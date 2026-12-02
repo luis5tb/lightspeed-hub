@@ -27,7 +27,7 @@ func newFakeSecrets() *fakeSecrets {
 	return &fakeSecrets{secrets: map[string]*corev1.Secret{}}
 }
 
-// DeleteSecret satisfies the SecretClient interface (M3 §5.5 cleanup);
+// DeleteSecret satisfies the SecretClient interface ( cleanup);
 // the token-writer tests exercise deletion through their own assertions.
 func (f *fakeSecrets) DeleteSecret(_ context.Context, ns, name string) error {
 	f.mu.Lock()
@@ -161,7 +161,7 @@ func (f *fakeRuns) setConditions(ns, name string, conditions ...metav1.Condition
 	}
 }
 
-// UpdateApproval satisfies the RunClient interface (M3); the run-package
+// UpdateApproval satisfies the RunClient interface; the run-package
 // tests never exercise approval decisions.
 func (f *fakeRuns) UpdateApproval(_ context.Context, _ *agenticv1alpha1.AgenticRunApproval) error {
 	return nil

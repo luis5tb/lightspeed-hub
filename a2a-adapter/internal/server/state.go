@@ -1,4 +1,4 @@
-// Package server implements the A2A protocol surface (design §2) on top of
+// Package server implements the A2A protocol surface (the A2A surface) on top of
 // the a2a-go SDK's JSON-RPC/SSE transport, mapping A2A semantics onto the
 // AgenticRun machinery via the run and store packages.
 package server
@@ -12,17 +12,17 @@ import (
 )
 
 // TaskStateFor maps an AgenticRun's derived phase onto an A2A task state
-// (design §7.2 mapping table, full M3 version).
+// (the phase mapping mapping table, full version).
 //
-// CredentialsExpired does NOT participate in phase derivation (repo C
+// CredentialsExpired does NOT participate in phase derivation (the operator
 // contract) — the auth-required overlay lives in the task record
 // (store.TaskRecord.AuthPaused) and is applied by projectTask, not here.
 func TaskStateFor(run *agenticv1alpha1.AgenticRun) a2a.TaskState {
 	if run == nil {
 		return a2a.TaskStateUnknown
 	}
-	// Stopping records accepted stop intent (repo C: does not participate
-	// in DerivePhase). Design §7.2: "tasks/cancel during Stopping →
+	// Stopping records accepted stop intent (the operator: does not participate
+	// in DerivePhase). The contract is "tasks/cancel during Stopping →
 	// canceled" — surfacing the interim state as canceled is the honest
 	// projection of a run that is going down.
 	if cond := findCondition(run, agenticv1alpha1.AgenticRunConditionStopping); cond != nil && cond.Status == metav1.ConditionTrue {
@@ -37,7 +37,7 @@ func TaskStateFor(run *agenticv1alpha1.AgenticRun) a2a.TaskState {
 		agenticv1alpha1.AgenticRunPhaseEscalating:
 		return a2a.TaskStateWorking
 	case agenticv1alpha1.AgenticRunPhaseProposed:
-		// Analysis done, awaiting approval → input-required (§7.2). The
+		// Analysis done, awaiting approval → input-required. The
 		// approval-decision DataPart path (approve/reject on the same
 		// task, new messageId) answers it — see approvalDecisionOf.
 		return a2a.TaskStateInputRequired
@@ -57,7 +57,7 @@ func TaskStateFor(run *agenticv1alpha1.AgenticRun) a2a.TaskState {
 }
 
 // RunTerminalPhase reports whether the AgenticRun's derived phase is
-// terminal (design §5.5: Completed/Failed/Denied/Escalated/EmergencyStopped
+// terminal (terminal-run cleanup: Completed/Failed/Denied/Escalated/EmergencyStopped
 // — the phases after which no step can retry).
 func RunTerminalPhase(run *agenticv1alpha1.AgenticRun) bool {
 	switch agenticv1alpha1.DerivePhase(run.Status.Conditions) {
@@ -72,7 +72,7 @@ func RunTerminalPhase(run *agenticv1alpha1.AgenticRun) bool {
 	}
 }
 
-// revisionAnalysisPending mirrors repo C's needsRevision predicate. The
+// revisionAnalysisPending mirrors the operator's needsRevision predicate. The
 // old Proposed condition remains visible until analysis observes the new
 // generation; suppress only that stale checkpoint, not current-generation
 // failures or task overlays such as auth-required.
@@ -84,10 +84,10 @@ func revisionAnalysisPending(run *agenticv1alpha1.AgenticRun) bool {
 	return analyzed != nil && run.Generation > analyzed.ObservedGeneration
 }
 
-// CredentialsExpired reports whether the run carries repo C's pause
+// CredentialsExpired reports whether the run carries the operator's pause
 // condition (CredentialsExpired=True; the reason is always
-// ReasonCredentialsExpired when the controller wrote it). Design §6.1
-// step 1: this is the hub-side renewal-bridge signal.
+// ReasonCredentialsExpired when the controller wrote it). This is the
+// hub-side renewal-bridge signal.
 func CredentialsExpired(run *agenticv1alpha1.AgenticRun) bool {
 	cond := findCondition(run, agenticv1alpha1.AgenticRunConditionCredentialsExpired)
 	return cond != nil && cond.Status == metav1.ConditionTrue
@@ -104,9 +104,9 @@ func findCondition(run *agenticv1alpha1.AgenticRun, condType string) *metav1.Con
 
 // StatusMessageFor renders the human-readable status message attached to a
 // projected task state: terminal and failure states carry the run's own
-// condition reason/message (design §7.2: "with step failure
+// condition reason/message (the phase mapping: "with step failure
 // reason/message", "with denial reason", "with their reasons"); an
-// auth-required pause describes the renewal follow-up (§6.1 step 2).
+// auth-required pause describes the renewal follow-up.
 func StatusMessageFor(run *agenticv1alpha1.AgenticRun, state a2a.TaskState) string {
 	switch state {
 	case a2a.TaskStateFailed, a2a.TaskStateCanceled, a2a.TaskStateCompleted:
@@ -136,7 +136,7 @@ func StatusMessageFor(run *agenticv1alpha1.AgenticRun, state a2a.TaskState) stri
 }
 
 // TerminalState reports whether an A2A task state admits no further
-// transitions. Used for cancel semantics (§2.3: a terminal run cannot be
+// transitions. Used for cancel semantics (: a terminal run cannot be
 // cancelled; return the terminal state instead) and stream deadlines.
 func TerminalState(state a2a.TaskState) bool {
 	switch state {

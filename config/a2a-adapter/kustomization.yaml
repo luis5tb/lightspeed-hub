@@ -12,15 +12,15 @@
 #   - ../a2a-adapter
 #
 # Required cluster-specific values (keycloak issuer, hub audience, exchange
-# client) have NO defaults by design — see README.md in this directory and
+# client) have NO defaults — see README.md in this directory and
 # patch them before deploying.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 
-# Same namespace convention as config/default. This is also the RUN namespace
-# (design §8.3): AgenticRuns, their run-token Secrets, and repo C's sandbox
-# pods live in the lightspeed-agentic-operator namespace — keep the adapter
-# there so the Role/RoleBinding below are exact.
+# Same namespace convention as config/default. This is also the run
+# namespace: AgenticRuns, their run-token Secrets, and the operator's
+# sandbox pods live in the lightspeed-agentic-operator namespace — keep the
+# adapter there so the Role/RoleBinding below are exact.
 namespace: openshift-lightspeed
 
 namePrefix: lightspeed-hub-

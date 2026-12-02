@@ -14,7 +14,7 @@ import (
 
 // ctrlClient adapts controller-runtime's client.Client to the adapter's
 // narrow RunClient/SecretClient interfaces. Kept as a separate type from
-// the interfaces so tests can substitute hand-rolled fakes and so the M3
+// the interfaces so tests can substitute hand-rolled fakes and so the
 // watch/bridge can slot a caching/informer-backed client in behind the
 // same seam.
 type ctrlClient struct {
@@ -127,7 +127,7 @@ func (c *ctrlClient) GetApproval(ctx context.Context, namespace, name string) (*
 
 // NewCtrlRunClientFactory returns a RunClientFactory that builds a
 // per-request controller-runtime client AUTHENTICATED AS THE CALLER via
-// Token H (design §3.2/§3.3: runs are created under the requester's
+// Token H (the token exchange/: runs are created under the requester's
 // identity, never the adapter SA; Kubernetes authenticates H and RBAC
 // authorizes — the hub Authentication/RoleBinding wiring is keycloak-oidc
 // chart work, not adapter work).

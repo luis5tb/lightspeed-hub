@@ -38,17 +38,17 @@ type Config struct {
 	// TLSCertFile/TLSKeyFile enable TLS serving when BOTH are set (the
 	// OpenShift service-serving cert shape: tls.crt/tls.key). Both empty
 	// = plain HTTP, which is for LOCAL DEV ONLY — in production the
-	// adapter serves TLS because praxis-proxy's a2aUpstream connects
+	// adapter serves TLS because the gateway proxy's a2aUpstream connects
 	// over TLS and verifies the service-serving CA.
 	TLSCertFile string
 	TLSKeyFile  string
 
-	// Namespace: the repo C operator namespace where AgenticRuns and
-	// run-token Secrets live (design §8.3 / Q4).
+	// Namespace: the operator namespace where AgenticRuns and
+	// run-token Secrets live (the single-namespace deployment).
 	Namespace string
 
-	// Keycloak settings for the adapter-fallback A→H exchange (design
-	// §3.2). Client auth is EITHER secret OR SVID (socket path set).
+	// Keycloak settings for the adapter-fallback A→H exchange.
+	// Client auth is EITHER secret OR SVID (socket path set).
 	KeycloakIssuer        string
 	KeycloakTokenEndpoint string // empty => <issuer>/protocol/openid-connect/token
 	KeycloakClientID      string
@@ -61,7 +61,7 @@ type Config struct {
 	// RunTokenAudience, when set, makes the adapter store a RUN TOKEN R in
 	// the run-token Secret instead of the caller's raw Token A: R is the
 	// exchange of A for this audience (the spoke gateway's exchanger client,
-	// e.g. praxis-spoke-gateway). R's lifespan is the exchange client's
+	// e.g. spoke-gateway). R's lifespan is the exchange client's
 	// access-token lifespan, so it can outlive a short-lived A and cover a
 	// whole AgenticRun step, and it is usable only at the spoke gateway.
 	// Empty (default) keeps storing Token A.
@@ -72,12 +72,12 @@ type Config struct {
 	// atomically renew both token-a and token-execution.
 	ExecutionTokenAudience string
 
-	// InboundHubToken: the inbound bearer is already Token H (the Praxis hub
+	// InboundHubToken: the inbound bearer is already Token H (the hub
 	// gateway exchanged A->H). The adapter uses it directly to create runs
 	// and, with RunTokenAudience, exchanges it (not A) into the run token R.
 	InboundHubToken bool
 
-	// TargetHeader is the hub-leg target transport header (design §4.2).
+	// TargetHeader is the hub-leg target transport header.
 	TargetHeader string
 
 	// AllowedTargetsRaw is the raw --allowed-targets flag value
@@ -102,14 +102,14 @@ type Config struct {
 	RunAgent string
 
 	// WriterIdentity stamps a2a.lightspeed.io/written-by on run-token
-	// Secrets (design §5.6 provenance).
+	// Secrets (the Secret ownership provenance).
 	WriterIdentity string
 
 	ClockSkew          time.Duration
 	StreamDeadline     time.Duration
-	StreamPollInterval time.Duration // retained for rollback compat; unused since M3 (watch-driven streams)
+	StreamPollInterval time.Duration // retained for rollback compat; unused (watch-driven streams)
 
-	// M3 renewal-bridge / cleanup bounds (design §6.4, §5.5).
+	// Renewal-bridge / cleanup bounds.
 	RenewalTimeout       time.Duration // per-pause auth-required window before the task fails
 	MaxPauses            int           // total credential pauses per run before the task fails
 	TerminalCleanupGrace time.Duration // grace after terminal phase before the run-token Secret is deleted
@@ -123,7 +123,7 @@ type Config struct {
 	// bad config) always exit immediately regardless of this value.
 	StartupRetryTimeout time.Duration
 
-	// Agent card fields (design §2.1).
+	// Agent card fields (the agent card contract).
 	AgentName            string
 	AgentDescription     string
 	AgentURL             string
@@ -149,23 +149,23 @@ func (c *Config) AddFlags(fs *flag.FlagSet) {
 	fs.StringVar(&c.HubAudience, "hub-audience", "", "requested audience for the exchanged hub token (Token H)")
 	fs.StringVar(&c.RunTokenAudience, "run-token-audience", "", "when set, store a run token R (exchange of the inbound token for this audience, e.g. the spoke gateway's exchanger client) in the run-token Secret instead of the inbound token; empty = store it as-is")
 	fs.StringVar(&c.ExecutionTokenAudience, "execution-token-audience", envOr("EXECUTION_TOKEN_AUDIENCE", ""), "when set, mint token-execution only when Execution is approved (requires --run-token-audience; env EXECUTION_TOKEN_AUDIENCE)")
-	fs.BoolVar(&c.InboundHubToken, "inbound-hub-token", false, "the inbound bearer is already Token H (exchanged by the Praxis hub gateway): use it directly for kube calls, no A->H exchange in the adapter")
-	fs.StringVar(&c.TargetHeader, "target-header", "X-Hub-Cluster", "inbound transport header carrying the target cluster (design §4.2)")
+	fs.BoolVar(&c.InboundHubToken, "inbound-hub-token", false, "the inbound bearer is already Token H (exchanged by the hub gateway): use it directly for kube calls, no A->H exchange in the adapter")
+	fs.StringVar(&c.TargetHeader, "target-header", "X-Hub-Cluster", "inbound transport header carrying the target cluster")
 	fs.StringVar(&c.AllowedTargetsRaw, "allowed-targets", "", "comma-separated allow-list of spoke (target cluster) names, e.g. east,west. Empty (default) = no allow-list enforcement: any well-formed target is accepted and the admission policy remains the hard gate; when set, a fresh submit with an unlisted target fails fast before any AgenticRun or run-token Secret is created")
 	fs.StringVar(&c.RunAgent, "run-agent", "default", "spec.analysis.agent on created AgenticRuns")
 	fs.StringVar(&c.WriterIdentity, "writer-identity", "", "value for the a2a.lightspeed.io/written-by provenance annotation (default: adapter-sa)")
 	fs.DurationVar(&c.ClockSkew, "clock-skew", 30*time.Second, "grace after exp in the pre-start Token A expiry check")
-	fs.DurationVar(&c.StreamDeadline, "stream-deadline", 30*time.Minute, "wall-clock bound on message/stream (design §2.3; renewal pauses do not count against it)")
-	fs.DurationVar(&c.StreamPollInterval, "stream-poll-interval", 5*time.Second, "deprecated: streams are watch-driven since M3; kept for config compatibility, unused")
-	fs.DurationVar(&c.RenewalTimeout, "renewal-timeout", 900*time.Second, "how long a task may stay auth-required before failing (design §6.4; aligned with MAS's worker-side 900 s bound)")
-	fs.IntVar(&c.MaxPauses, "max-credential-pauses", 3, "total credential pauses per run before the task fails (design §6.4)")
-	fs.DurationVar(&c.TerminalCleanupGrace, "terminal-cleanup-grace", time.Minute, "grace after a terminal phase before ls-run-token-{runUID} is deleted (design §5.5)")
+	fs.DurationVar(&c.StreamDeadline, "stream-deadline", 30*time.Minute, "wall-clock bound on message/stream (restart and stream semantics; renewal pauses do not count against it)")
+	fs.DurationVar(&c.StreamPollInterval, "stream-poll-interval", 5*time.Second, "deprecated: streams are watch-driven; kept for config compatibility, unused")
+	fs.DurationVar(&c.RenewalTimeout, "renewal-timeout", 900*time.Second, "how long a task may stay auth-required before failing (the pause bounds; aligned with the orchestrator's worker-side 900 s bound)")
+	fs.IntVar(&c.MaxPauses, "max-credential-pauses", 3, "total credential pauses per run before the task fails (the pause bounds)")
+	fs.DurationVar(&c.TerminalCleanupGrace, "terminal-cleanup-grace", time.Minute, "grace after a terminal phase before ls-run-token-{runUID} is deleted (terminal-run cleanup)")
 	fs.DurationVar(&c.SweepInterval, "sweep-interval", 5*time.Second, "watcher sweeper cadence for pause deadlines and Secret cleanup")
 	fs.DurationVar(&c.StartupRetryTimeout, "startup-retry-timeout", 5*time.Minute, "how long startup (recovery LIST + informer start) retries transient API/storage errors (CRD storage still initializing, 503/504, timeouts, connection refused, flapping etcd) with exponential backoff before exiting; 0 = fail fast")
 
 	fs.StringVar(&c.AgentName, "card-name", "lightspeed-hub", "agent card name")
 	fs.StringVar(&c.AgentDescription, "card-description", "Red Hat cluster investigation via lightspeed-hub, with an approval checkpoint before cluster changes", "agent card description")
-	fs.StringVar(&c.AgentURL, "card-url", "", "agent card URL (the Praxis-fronted origin callers use)")
+	fs.StringVar(&c.AgentURL, "card-url", "", "agent card URL (the gateway-fronted origin callers use)")
 	fs.StringVar(&c.AgentVersion, "card-version", "0.1.0", "agent card version")
 	fs.StringVar(&c.AgentProtocolVersion, "card-protocol-version", "0.3.0", "A2A protocol version advertised in the card")
 	fs.StringVar(&c.SkillID, "card-skill-id", "cluster-investigation", "agent card skill id")

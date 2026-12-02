@@ -3,9 +3,8 @@
 # adapter flag defaults mirror those defaults exactly; REQUIRED values with
 # no adapter default (--keycloak-issuer, --hub-audience, exchange client
 # auth) are REPLACE-ME placeholders that MUST be patched per cluster before
-# deploying (see README.md in this directory). The gitops repo's Helm chart
-# (charts/all/lightspeed-hub) is the fully-wired deployment for the
-# validated pattern; this component is the repo-native kustomize equivalent.
+# deploying (see README.md in this directory). This component is the
+# repo-native kustomize deployment; downstream charts can mirror it.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -58,14 +57,14 @@ spec:
             - --tls-key-file=/etc/a2a-adapter/tls/tls.key
             # --namespace defaults to the pod's own namespace (env
             # NAMESPACE fallback reads the SA projected namespace file).
-            - --keycloak-issuer=https://keycloak.REPLACE-ME.invalid/realms/rca
-            - --keycloak-token-endpoint=https://keycloak.REPLACE-ME.invalid/realms/rca/protocol/openid-connect/token
+            - --keycloak-issuer=https://keycloak.REPLACE-ME.invalid/realms/REPLACE-ME
+            - --keycloak-token-endpoint=https://keycloak.REPLACE-ME.invalid/realms/REPLACE-ME/protocol/openid-connect/token
             - --keycloak-client-id=REPLACE-ME
             - --hub-audience=REPLACE-ME
             - --target-header=X-Hub-Cluster
             # Fail-fast target allow-list (comma-joined spoke names);
-            # empty (default) = no enforcement. MUST stay in sync with the
-            # gitops praxis-proxy chart's spokeGateways keys.
+            # empty (default) = no enforcement. Keep it in sync with the
+            # upstream gateway's target keys.
             # - --allowed-targets=east,west
             - --run-agent=default
             # Optional scoped spoke credentials. The run token is the
@@ -75,8 +74,7 @@ spec:
             # EXECUTION_TOKEN_AUDIENCE in the environment).
             # - --run-token-audience=REPLACE-ME-spoke-reader-audience
             # - --execution-token-audience=REPLACE-ME-spoke-execution-audience
-            # M3 bounds (design §2.3/§5.5/§6.4) — defaults mirror the
-            # adapter's flag defaults.
+            # Bounds — defaults mirror the adapter's flag defaults.
             - --clock-skew=30s
             - --stream-deadline=30m
             - --renewal-timeout=15m

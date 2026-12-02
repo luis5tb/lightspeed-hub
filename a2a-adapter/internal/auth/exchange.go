@@ -54,10 +54,10 @@ const (
 	ErrorKindInvalidClient ErrorKind = "invalid_client"
 	// ErrorKindInvalidGrant: the subject token was rejected — typically it
 	// does not carry the exchanging client as an audience (the documented
-	// prerequisite, design §3.2), or it is otherwise unusable.
+	// prerequisite, the token exchange), or it is otherwise unusable.
 	ErrorKindInvalidGrant ErrorKind = "invalid_grant"
 	// ErrorKindDenied: the exchange was refused for any other OAuth reason
-	// (access_denied, invalid_scope, unauthorized_client, ...).
+	// (access_denied, invalid_scope, unauthorized_client,...).
 	ErrorKindDenied ErrorKind = "denied"
 	// ErrorKindInvalidResponse: the endpoint answered in a way that is not
 	// a usable OAuth error nor a usable token response.
@@ -155,14 +155,14 @@ func (c ExchangerConfig) endpoint() string {
 //
 // Documented Keycloak prerequisites (charts/all/keycloak-oidc/README.md
 // "Spoke-gateway token exchanger", agents/AUTHENTICATION.md):
-//   - the exchanging client needs standard.token.exchange.enabled;
-//   - the subject token (Token A) must already carry the exchanging client
-//     as an audience (audience mappers on the caller's client) — the
-//     "audience" request parameter only narrows, never adds;
-//   - in SVID mode, the JWT-SVID must be requested with the realm issuer
-//     URL as its audience, and client_id must be omitted;
-//   - after a successful exchange sub is preserved but azp becomes the
-//     exchanger — hub-side policy keys on sub/groups, azp is provenance.
+// - the exchanging client needs standard.token.exchange.enabled;
+// - the subject token (Token A) must already carry the exchanging client
+// as an audience (audience mappers on the caller's client) — the
+// "audience" request parameter only narrows, never adds;
+// - in SVID mode, the JWT-SVID must be requested with the realm issuer
+// URL as its audience, and client_id must be omitted;
+// - after a successful exchange sub is preserved but azp becomes the
+// exchanger — hub-side policy keys on sub/groups, azp is provenance.
 type TokenExchanger struct {
 	cfg ExchangerConfig
 }

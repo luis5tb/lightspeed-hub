@@ -1,5 +1,5 @@
 // Package watch is the production glue between controller-runtime informers
-// and the server.Watcher (design §7.1): shared cache informers on
+// and the server.Watcher (the watch contract): shared cache informers on
 // AgenticRun, the Result CR kinds, and AgenticRunApproval in the run
 // namespace, authenticated as the adapter SA, feeding events into the task
 // store so A2A tasks/get and message/stream SSE push updates.

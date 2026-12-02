@@ -66,7 +66,7 @@ require (
 	sigs.k8s.io/yaml v1.6.0 // indirect
 )
 
-// Replace points at the local checkout of repo C's published api module
-// (sibling repository, branch a2a-support). Pin a published version before
+// Replace points at the local checkout of the operator's published api module
+// (sibling repository, a compatible lightspeed-agentic-operator checkout). Pin a published version before
 // building images outside this workspace.
 replace github.com/openshift/lightspeed-agentic-operator/api => ../../lightspeed-agentic-operator/api

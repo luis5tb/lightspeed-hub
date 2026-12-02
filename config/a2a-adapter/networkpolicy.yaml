@@ -1,9 +1,8 @@
-# Design doc §1: the adapter's Service gets no public Route and a
-# NetworkPolicy admitting only the Praxis pods' namespace. PATCH the
-# namespace label to the Praxis namespace of your deployment — the default
-# below matches the gitops pattern's placement. Ingress-only, mirroring the
-# gitops chart; egress hardening (kube API, Keycloak, DNS) is a documented
-# open item there.
+# Placement: the adapter's Service gets no public Route and a
+# NetworkPolicy admitting only the gateway pods' namespace. PATCH the
+# namespace label to the gateway namespace of your deployment. Ingress-only;
+# egress hardening (kube API, Keycloak, DNS) is out of scope for this
+# component.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -18,7 +17,7 @@ spec:
     - from:
         - namespaceSelector:
             matchLabels:
-              kubernetes.io/metadata.name: REPLACE-ME-praxis-namespace
+              kubernetes.io/metadata.name: REPLACE-ME-gateway-namespace
       ports:
         - protocol: TCP
           port: 8443

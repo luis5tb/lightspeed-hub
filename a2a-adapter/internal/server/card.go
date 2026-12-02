@@ -9,13 +9,13 @@ import (
 )
 
 // CardConfig holds the agent-card fields derived from deployment config
-// (design §2.1). The card advertises one skill — Red Hat cluster
+// (the agent card contract). The card advertises one skill — Red Hat cluster
 // investigation via lightspeed-hub — text input, text + structured output,
 // streaming support, and an approval checkpoint before cluster changes.
 type CardConfig struct {
 	Name             string
 	Description      string
-	URL              string // the externally reachable origin (through Praxis)
+	URL              string // the externally reachable origin (through the policy gateway)
 	Version          string
 	ProtocolVersion  string
 	SkillID          string
@@ -70,13 +70,13 @@ func appendApprovalCheckpoint(description, checkpoint string) string {
 
 // AgentCardPaths are the HTTP paths the agent card is served at.
 //
-// /.well-known/agent-card.json is the standard discovery path (design §2.1).
-// /a2a/.well-known/agent-card.json exists for the praxis-proxy pass-through
-// card: the public RPC URL is https://praxis-proxy.apps.<domain>/a2a, so A2A
+// /.well-known/agent-card.json is the standard discovery path (the agent card contract).
+// /a2a/.well-known/agent-card.json exists for the gateway proxy pass-through
+// card: the public RPC URL is https://the gateway proxy.apps.<domain>/a2a, so A2A
 // clients resolve the card at {rpcUrl}/.well-known/agent-card.json, and the
-// pinned Praxis image has no path-rewrite filter, so it forwards that path
+// pinned the policy gateway image has no path-rewrite filter, so it forwards that path
 // to the adapter unchanged. Serving the card here (rather than a static copy
-// in Praxis) keeps the advertised protocolVersion/capabilities in lockstep
+// in the policy gateway) keeps the advertised protocolVersion/capabilities in lockstep
 // with what this adapter actually implements.
 var AgentCardPaths = []string{
 	"/.well-known/agent-card.json",
@@ -84,7 +84,7 @@ var AgentCardPaths = []string{
 }
 
 // ServeAgentCard returns an http.Handler serving the agent card JSON at
-// AgentCardPaths (design §2.1).
+// AgentCardPaths (the agent card contract).
 func ServeAgentCard(card *a2a.AgentCard) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

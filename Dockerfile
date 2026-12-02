@@ -72,7 +72,7 @@ LABEL name="openshift-lightspeed/lightspeed-hub-rhel9-a2a-adapter" \
       com.redhat.component="openshift-lightspeed" \
       io.k8s.display-name="OpenShift Lightspeed Hub A2A Adapter" \
       summary="OpenShift Lightspeed Hub A2A adapter exposes the hub's AgenticRun machinery over the A2A protocol." \
-      description="OpenShift Lightspeed Hub A2A adapter is an optional component of OpenShift Lightspeed that terminates A2A protocol traffic (behind the Praxis policy gateway) and maps it onto AgenticRun custom resources." \
+      description="OpenShift Lightspeed Hub A2A adapter is an optional component of OpenShift Lightspeed that terminates A2A protocol traffic (behind the policy gateway) and maps it onto AgenticRun custom resources." \
       io.k8s.description="OpenShift Lightspeed Hub A2A adapter is an optional component of OpenShift Lightspeed for A2A protocol front-door access to agentic runs." \
       io.openshift.tags="openshift-lightspeed,hub,a2a,ols"
 USER 65532:65532

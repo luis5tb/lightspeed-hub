@@ -1,14 +1,13 @@
-// Command hub-adapter is the lightspeed-hub A2A front door (design:
-// docs/LIGHTSPEED_HUB_ADAPTER_DESIGN.md, Task B Phase 1, milestones M1-M3).
+// Command hub-adapter is the lightspeed-hub A2A front door.
 //
 // It terminates A2A JSON-RPC (message/send, message/stream, tasks/get,
-// tasks/cancel, tasks/resubscribe) behind Praxis, maps messages onto
+// tasks/cancel, tasks/resubscribe) behind the policy gateway, maps messages onto
 // AgenticRun CRs as the caller (Token H), writes the run-token Secrets
-// that repo C's gateway credential mode consumes, watches AgenticRun /
+// that the operator's gateway credential mode consumes, watches AgenticRun /
 // Result / Approval CRs to push task status, bridges the
 // CredentialsExpired pause onto A2A auth-required with bounded renewal
-// waits (design §6), and cleans run-token Secrets after terminal runs
-// (§5.5). M4 (chart, admission webhook) and M5 (live acceptance matrix)
+// waits (the renewal contract), and cleans run-token Secrets after terminal runs
+// . later work (chart, admission policy, live acceptance matrix)
 // are not in this binary.
 package main
 
@@ -79,9 +78,9 @@ func mainRun() error {
 		return err
 	}
 
-	// M1 auth wiring: adapter-fallback placement (design §3.2). Praxis
+	// Auth wiring: adapter-fallback placement (the token exchange). the policy gateway
 	// validates Token A and forwards it; the adapter exchanges A→H itself.
-	// The Praxis-side placement (preferred, gated on design §10 Q2/Q3)
+	// The protected-channel placement (preferred, gated on the deferred protected-channel work)
 	// would swap HeaderSource for the protected-channel source.
 	exchangeCfg := auth.ExchangerConfig{
 		IssuerURL:     cfg.KeycloakIssuer,
@@ -160,8 +159,8 @@ func mainRun() error {
 		return err
 	}
 
-	// Restart recovery (design §2.3): rebuild task records from
-	// AgenticRun annotations before serving traffic. The M3 informers
+	// Restart recovery (restart and stream semantics): rebuild task records from
+	// AgenticRun annotations before serving traffic. The informers
 	// rehydrate anything this list misses as their caches sync.
 	//
 	// Startup retry: the recovery LIST (and the informer start below)
@@ -179,10 +178,10 @@ func mainRun() error {
 			return err
 		}
 
-		// M3 watch wiring (design §7.1): informers on AgenticRun +
+		// Watch wiring (the watch contract): informers on AgenticRun +
 		// Result CRs + AgenticRunApproval feed the watcher, which
 		// projects changes into the task store; the sweeper enforces
-		// the §6.4 pause deadlines and the §5.5 terminal-run Secret
+		// the pause deadlines and the terminal-run Secret
 		// cleanup.
 		watcher, err := handler.NewWatcher()
 		if err != nil {
@@ -204,12 +203,12 @@ func mainRun() error {
 	// HTTP surface: the agent card plus the JSON-RPC/SSE A2A endpoint.
 	// TLS serving is configured via --tls-cert-file/--tls-key-file (both
 	// required together): production serves TLS from the OpenShift
-	// service-serving cert because praxis-proxy's a2aUpstream hop
+	// service-serving cert because the gateway proxy's a2aUpstream hop
 	// connects over TLS and verifies the service-serving CA; plain HTTP
 	// (both empty) is the local-dev mode.
 	mux := http.NewServeMux()
 	// /healthz: unauthenticated liveness/readiness — safe because the
-	// Service is internal-only behind the NetworkPolicy (Praxis-namespace
+	// Service is internal-only behind the NetworkPolicy (the policy gateway-namespace
 	// ingress); probes must not need a token.
 	mux.Handle("/healthz", server.HealthHandler())
 	cardHandler := server.ServeAgentCard(server.AgentCard(server.CardConfig{
@@ -246,7 +245,7 @@ func mainRun() error {
 	errCh := make(chan error, 1)
 	go func() {
 		if cfg.TLSCertFile != "" && cfg.TLSKeyFile != "" {
-			// TLS serving (production shape): praxis-proxy's
+			// TLS serving (production shape): the gateway proxy's
 			// a2aUpstream connects over TLS and verifies the
 			// service-serving CA. Paths only are logged — never
 			// key material.
@@ -270,7 +269,7 @@ func mainRun() error {
 
 // credentialSource picks how the inbound bearer is read: Token A (the
 // adapter exchanges A->H itself) or, with --inbound-hub-token, Token H
-// already exchanged by the Praxis hub gateway.
+// already exchanged by the hub gateway.
 func credentialSource(inboundHubToken bool) auth.CredentialSource {
 	if inboundHubToken {
 		return auth.HubTokenHeaderSource{}

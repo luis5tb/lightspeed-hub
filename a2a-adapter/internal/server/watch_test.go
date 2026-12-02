@@ -44,7 +44,7 @@ func followUp(t *testing.T, h *harness, taskID, contextID, msgID, text string, t
 	return sendMessage(t, h, msg, token, nil)
 }
 
-// pauseRun simulates repo C's controller writing the CredentialsExpired
+// pauseRun simulates the operator's controller writing the CredentialsExpired
 // pause condition (credential_pause.go:30-46) and the informer delivering
 // it.
 func pauseRun(t *testing.T, h *harness, runName, message string) {
@@ -71,7 +71,7 @@ func clearPauseRun(t *testing.T, h *harness, runName string) {
 }
 
 // pauseRunAt is pauseRun with an explicit LastTransitionTime — the
-// wall-clock anchor recordFromRun restores on rehydration (§6.4 restart
+// wall-clock anchor recordFromRun restores on rehydration ( restart
 // durability). meta.SetStatusCondition keeps a provided transition time
 // when the condition is new.
 func pauseRunAt(t *testing.T, h *harness, runName, message string, at time.Time) {
@@ -114,10 +114,10 @@ func syncRun(t *testing.T, h *harness, runName string) {
 
 var renewToken = makeToken("acme-agent", testNow.Add(2*time.Hour).Unix())
 
-// ---- renewal bridge (design §6) ---------------------------------------------
+// ---- renewal bridge (the renewal contract) ---------------------------------------------
 
 // CredentialsExpired on a live run pauses the EXISTING task: same taskId,
-// same run, no new CR — auth-required is a state, not a new task (§6.1
+// same run, no new CR — auth-required is a state, not a new task (
 // step 2).
 func TestBridgePauseSetsAuthRequiredOnExistingTask(t *testing.T) {
 	h := newHarness(t)
@@ -141,7 +141,7 @@ func TestBridgePauseSetsAuthRequiredOnExistingTask(t *testing.T) {
 		t.Errorf("creates = %d, want 1 (pause is not a new run)", h.kube.created)
 	}
 	// The run itself is untouched — the adapter never writes conditions
-	// (§6.1: only the Secret write triggers resume).
+
 	runCR := h.kube.runByName(runName)
 	if len(runCR.Status.Conditions) != 2 { // Analyzed=Unknown + CredentialsExpired
 		t.Errorf("run conditions mutated: %v", runCR.Status.Conditions)
@@ -149,8 +149,8 @@ func TestBridgePauseSetsAuthRequiredOnExistingTask(t *testing.T) {
 }
 
 // Renewal with valid ownership + fresh A: the Secret is rewritten (value,
-// labels preserved, resourceVersion changed — repo C's resume signal) and
-// the task returns to its in-flight state (§6.1 steps 4-7).
+// labels preserved, resourceVersion changed — the operator's resume signal) and
+// the task returns to its in-flight state.
 func TestBridgeRenewalRewritesSecretAndResumes(t *testing.T) {
 	h := newHarness(t)
 	submit(t, h, "t1", "c1", "question")
@@ -182,10 +182,10 @@ func TestBridgeRenewalRewritesSecretAndResumes(t *testing.T) {
 		t.Errorf("label spoke-cluster not preserved: %v", after.Labels)
 	}
 	if after.ResourceVersion == beforeRV {
-		t.Errorf("resourceVersion unchanged (%s) — repo C would not resume", after.ResourceVersion)
+		t.Errorf("resourceVersion unchanged (%s) — the operator would not resume", after.ResourceVersion)
 	}
 
-	// The pause condition still sits on the run (repo C clears it on its
+	// The pause condition still sits on the run (the operator clears it on its
 	// own 30 s poll); the adapter must not wait for that to un-pause the
 	// task projection.
 	if got := taskState(getTask(t, h, "t1")); got != "working" {
@@ -315,7 +315,7 @@ func TestExecutionTokenRemovalFailureIsRetriedBySweep(t *testing.T) {
 }
 
 // Wrong-owner renewal: a different principal's follow-up is masked as
-// TaskNotFound and the Secret is NOT rewritten (§5.6/§6.1 step 4).
+// TaskNotFound and the Secret is NOT rewritten.
 func TestBridgeRenewalWrongOwnerRejected(t *testing.T) {
 	h := newHarness(t)
 	submit(t, h, "t1", "c1", "question")
@@ -345,7 +345,7 @@ func TestBridgeRenewalWrongOwnerRejected(t *testing.T) {
 }
 
 // Wrong target on the renewal follow-up is rejected (target immutability,
-// §5.6); changed target ON THE CR is rejected too — verify, don't trust
+// ); changed target ON THE CR is rejected too — verify, don't trust
 // the record (spec.targetCluster is CEL-immutable, but the adapter checks).
 func TestBridgeRenewalTargetRejected(t *testing.T) {
 	h := newHarness(t)
@@ -376,7 +376,7 @@ func TestBridgeRenewalTargetRejected(t *testing.T) {
 
 // An expired renewal token re-pauses: nothing is written, the task stays
 // auth-required; and a second pause after a successful renewal surfaces
-// auth-required again (§6.1; expired-again).
+// auth-required again.
 func TestBridgeExpiredAgainRenewal(t *testing.T) {
 	h := newHarness(t)
 	submit(t, h, "t1", "c1", "question")
@@ -404,7 +404,7 @@ func TestBridgeExpiredAgainRenewal(t *testing.T) {
 	if got := taskState(getTask(t, h, "t1")); got != "working" {
 		t.Fatalf("state after sweep replayed the pre-renewal pause = %q, want working", got)
 	}
-	// ...and a later re-pause surfaces auth-required again on the same task.
+	//...and a later re-pause surfaces auth-required again on the same task.
 	clearPauseRun(t, h, runName)
 	pauseRun(t, h, runName, `not ready again (observed resourceVersion "2")`)
 	if got := taskState(getTask(t, h, "t1")); got != "auth-required" {
@@ -412,7 +412,7 @@ func TestBridgeExpiredAgainRenewal(t *testing.T) {
 	}
 }
 
-// 403 ≠ renewal (§6.3): an authorization failure surfaced through the
+// 403 ≠ renewal: an authorization failure surfaced through the
 // step condition projects the task as FAILED, never auth-required, and
 // never enters the bridge.
 func TestBridge403FailureNeverTriggers(t *testing.T) {
@@ -445,7 +445,7 @@ func TestBridge403FailureNeverTriggers(t *testing.T) {
 	}
 }
 
-// Deadline exhaustion (§6.4): a pause older than RenewalTimeout fails the
+// Deadline exhaustion: a pause older than RenewalTimeout fails the
 // task with a clear credential-timeout reason; a later renewal cannot
 // revive it.
 func TestBridgeDeadlineExhaustionFailsTask(t *testing.T) {
@@ -479,7 +479,7 @@ func TestBridgeDeadlineExhaustionFailsTask(t *testing.T) {
 	}
 }
 
-// Pause cap (§6.4): more than MaxPauses total pauses fails the task
+// Pause cap: more than MaxPauses total pauses fails the task
 // instead of pause-looping forever.
 func TestBridgePauseCapExceeded(t *testing.T) {
 	h := newHarnessWithConfig(t, func(c *Config) { c.MaxPauses = 1 })
@@ -510,7 +510,7 @@ func TestBridgePauseCapExceeded(t *testing.T) {
 }
 
 // Duplicate delivery of the renewal message is idempotent: same record,
-// exactly one Secret rewrite (§2.2 duplicate messageId semantics).
+// exactly one Secret rewrite.
 func TestBridgeDuplicateRenewalIdempotent(t *testing.T) {
 	h := newHarness(t)
 	submit(t, h, "t1", "c1", "question")
@@ -534,7 +534,7 @@ func TestBridgeDuplicateRenewalIdempotent(t *testing.T) {
 	}
 }
 
-// ---- terminal-run Secret cleanup (design §5.5) ------------------------------
+// ---- terminal-run Secret cleanup (terminal-run cleanup) ------------------------------
 
 func TestTerminalCleanupAfterGrace(t *testing.T) {
 	h := newHarness(t)
@@ -568,7 +568,7 @@ func TestTerminalCleanupAfterGrace(t *testing.T) {
 }
 
 // The revision re-open edge: a run observed terminal and then non-terminal
-// before the grace elapses keeps its Secret (the §5.5 edge — park new A on
+// before the grace elapses keeps its Secret (the edge — park new A on
 // the next message, never auto-resurrect).
 func TestTerminalCleanupCancelledByReopen(t *testing.T) {
 	h := newHarness(t)
@@ -579,7 +579,7 @@ func TestTerminalCleanupCancelledByReopen(t *testing.T) {
 
 	terminalRun(t, h, runName)
 	// Re-open before the grace elapses (revision feedback re-analysis):
-	// replace the conditions wholesale — repo C's re-open clears the
+	// replace the conditions wholesale — the operator's re-open clears the
 	// terminal state, so the run is Analyzing again.
 	h.kube.mutateRun(runName, func(r *agenticv1alpha1.AgenticRun) {
 		r.Status.Conditions = []metav1.Condition{{
@@ -709,7 +709,7 @@ func TestRunDeletedCleansSecretAndSignals(t *testing.T) {
 	}
 }
 
-// ---- watch reconnect (design §7.1) ------------------------------------------
+// ---- watch reconnect (the watch contract) ------------------------------------------
 
 // An informer relist (watch drop → reconnect) re-delivers every object;
 // unchanged projections are silent, changed ones are delivered exactly
@@ -751,7 +751,7 @@ func TestWatchReconnectNoDuplicateNoLoss(t *testing.T) {
 	}
 }
 
-// ---- phase mapping table (design §7.2) ---------------------------------------
+// ---- phase mapping table (the phase mapping) ---------------------------------------
 
 func TestPhaseMappingTable(t *testing.T) {
 	cases := []struct {
@@ -814,7 +814,7 @@ func TestPhaseMappingTable(t *testing.T) {
 	}
 }
 
-// ---- approvals (design §7.1/§7.2) ---------------------------------------------
+// ---- approvals (the watch contract/) ---------------------------------------------
 
 // Proposed → input-required, with the status message naming the pending
 // stage and the decision DataPart shape; the decision is forwarded to the
@@ -839,7 +839,7 @@ func TestApprovalInputRequiredAndDecision(t *testing.T) {
 		t.Errorf("input-required message does not describe the decision DataPart: %v", msg)
 	}
 
-	// The approval CR exists (repo C creates it with the run, 1:1);
+	// The approval CR exists (the operator creates it with the run, 1:1);
 	// initially no stages — the decision is the caller's to append.
 	h.kube.putObject(&agenticv1alpha1.AgenticRunApproval{
 		ObjectMeta: metav1.ObjectMeta{Name: runName, Namespace: "test-ns"},
@@ -880,7 +880,7 @@ func TestApprovalInputRequiredAndDecision(t *testing.T) {
 	}
 }
 
-// ---- artifacts + usage (design §7.2) -------------------------------------------
+// ---- artifacts + usage (the phase mapping) -------------------------------------------
 
 func TestArtifactsAndTokenUsage(t *testing.T) {
 	h := newHarness(t)
@@ -898,7 +898,7 @@ func TestArtifactsAndTokenUsage(t *testing.T) {
 		},
 	}
 	h.kube.putObject(result)
-	// Reference it from the run's step status (repo C writes this ref).
+	// Reference it from the run's step status (the operator writes this ref).
 	h.kube.mutateRun(runName, func(r *agenticv1alpha1.AgenticRun) {
 		r.Status.Steps.Analysis.Results = []agenticv1alpha1.StepResultRef{
 			{Name: "ar-1", Outcome: agenticv1alpha1.ActionOutcomeSucceeded},
@@ -924,10 +924,10 @@ func TestArtifactsAndTokenUsage(t *testing.T) {
 	}
 }
 
-// ---- resubscribe + stream push (design §2.3/§7.1) -------------------------------
+// ---- resubscribe + stream push (restart and stream semantics/) -------------------------------
 
 // tasks/resubscribe: an owner reattaching receives push updates to
-// terminal; a non-owner is masked with TaskNotFound (§5.6 ownership on
+// terminal; a non-owner is masked with TaskNotFound ( ownership on
 // every operation).
 func TestResubscribe(t *testing.T) {
 	h := newHarness(t)
@@ -1006,17 +1006,17 @@ func scanSSE(t *testing.T, r io.ReadCloser, wantFinal bool) map[string]any {
 	return last
 }
 
-// ---- cancel semantics unchanged (§2.3) -------------------------------------------
+// ---- cancel semantics unchanged -------------------------------------------
 
 func TestCancelStoppingMapsCanceled(t *testing.T) {
 	h := newHarness(t)
 	submit(t, h, "t1", "c1", "question")
 	runName := store.RunName("c1", "t1")
 
-	// Live task: still not cancelable (Q6 unresolved).
+	// Live task: still not cancelable (stop semantics unresolved).
 	decoded, _ := h.rpc(t, "tasks/cancel", map[string]any{"id": "t1"}, freshToken, nil)
 	if _, ok := decoded["error"]; !ok {
-		t.Fatal("live task cancel should fail (Q6)")
+		t.Fatal("live task cancel should fail (stop semantics unresolved)")
 	}
 
 	// A run already Stopping projects canceled, so cancel returns it.
@@ -1026,11 +1026,11 @@ func TestCancelStoppingMapsCanceled(t *testing.T) {
 	})
 	decoded, _ = h.rpc(t, "tasks/cancel", map[string]any{"id": "t1"}, freshToken, nil)
 	if got := taskState(resultTask(t, decoded)); got != "canceled" {
-		t.Errorf("cancel during Stopping = %q, want canceled (§7.2)", got)
+		t.Errorf("cancel during Stopping = %q, want canceled", got)
 	}
 }
 
-// The §2.3/§6.4 interaction, end-to-end on a real clock: while a task
+// The interaction, end-to-end on a real clock: while a task
 // sits auth-required the stream deadline is NOT consumed — the stream
 // outlives it and ends only when the renewal deadline fails the task.
 func TestStreamPauseDoesNotConsumeDeadline(t *testing.T) {
@@ -1075,9 +1075,9 @@ func TestStreamPauseDoesNotConsumeDeadline(t *testing.T) {
 
 func ptr[T any](v T) *T { return &v }
 
-// ---- §6.4 restart durability --------------------------------------------------
+// ---- restart durability --------------------------------------------------
 
-// clearPause simulates repo C's 30 s poll clearing the CredentialsExpired
+// clearPause simulates the operator's 30 s poll clearing the CredentialsExpired
 // condition after a successful renewal (the fake API server never clears
 // it on its own).
 func clearPause(t *testing.T, h *harness, runName string) {
@@ -1101,7 +1101,7 @@ func restartHarness(t *testing.T, h *harness, tune func(*Config)) *harness {
 	return newHarnessSharing(t, h.kube, h.clock, tune)
 }
 
-// A restart mid-pause must not extend the §6.4 deadline: the pause anchor
+// A restart mid-pause must not extend the deadline: the pause anchor
 // is the CredentialsExpired condition's lastTransitionTime (restored by
 // recordFromRun), not the restart time. The deadline fires at the ORIGINAL
 // wall-clock.
@@ -1147,7 +1147,7 @@ func TestRestartMidPauseDeadlineDurable(t *testing.T) {
 	}
 }
 
-// The §6.4 pause cap survives a restart: the counter is persisted on the
+// The pause cap survives a restart: the counter is persisted on the
 // run CR (a2a.lightspeed.io/credential-pauses) and restored on
 // rehydration, so a crash-looping adapter cannot reset it.
 func TestRestartPauseCountDurable(t *testing.T) {
@@ -1162,7 +1162,7 @@ func TestRestartPauseCountDurable(t *testing.T) {
 		t.Fatalf("credential-pauses annotation = %q, want 1 after first pause", got)
 	}
 	resultTask(t, followUp(t, h, "t1", "c1", "m-r1", "", renewToken, nil))
-	clearPause(t, h, runName) // repo C's 30 s poll clears the condition
+	clearPause(t, h, runName) // the operator's 30 s poll clears the condition
 
 	// Restart: fresh store, same CRs.
 	h2 := restartHarness(t, h, func(c *Config) { c.MaxPauses = 2 })
@@ -1218,7 +1218,7 @@ func TestRestartExpiredConditionFailsImmediately(t *testing.T) {
 	}
 }
 
-// ---- store collision after restart (design §5.6) -------------------------------
+// ---- store collision after restart (the Secret ownership rules) -------------------------------
 
 // After a restart the in-memory store is empty; a foreign principal
 // sending the victim's taskID with a fresh messageId must get TaskNotFound

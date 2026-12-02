@@ -148,8 +148,8 @@ docker-push: ## Push container image.
 # module (a2a-adapter/) so the stock operator build does not depend on it.
 # "Building without the A2A surface" is simply not building these targets.
 # Its go.mod has a `replace` pointing the lightspeed-agentic-operator/api
-# module at the sibling checkout ../../lightspeed-agentic-operator/api
-# (branch a2a-support) — required for all targets below.
+# module at the sibling checkout of lightspeed-agentic-operator/api
+# (a compatible lightspeed-agentic-operator checkout) — required for all targets below.
 A2A_ADAPTER_IMG ?= lightspeed-hub-a2a-adapter:$(VERSION)
 
 .PHONY: build-a2a-adapter

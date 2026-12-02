@@ -24,17 +24,17 @@ carry `REPLACE-ME` placeholders that MUST be patched before deploying:
 
 | Placeholder | Flag / field | What it is |
 | --- | --- | --- |
-| `keycloak.REPLACE-ME.invalid` | `--keycloak-issuer`, `--keycloak-token-endpoint` | Keycloak realm issuer + token endpoint of the A→H exchange (must be `https://`) |
+| `keycloak.REPLACE-ME.invalid` | `--keycloak-issuer`, `--keycloak-token-endpoint` | OIDC realm issuer + token endpoint of the A→H exchange (must be `https://`) |
 | `REPLACE-ME` | `--keycloak-client-id` | confidential exchange client (drop both `--keycloak-client-*` flags and set `SPIFFE_SOCKET` instead for SVID client auth) |
 | `REPLACE-ME` | `--hub-audience` | audience requested on the exchanged hub token (Token H) |
 | `REPLACE-ME-keycloak-client-secret` | env `KEYCLOAK_CLIENT_SECRET` | Secret (key `client-secret`) holding the exchange client's secret |
-| `REPLACE-ME-praxis-namespace` | NetworkPolicy `namespaceSelector` | namespace running the Praxis policy gateway pods |
-| (commented out) | `--allowed-targets` | fail-fast allow-list of spoke names (comma-separated, e.g. `east,west`); empty (default) = no enforcement — the admission policy is the hard gate either way. MUST stay in sync with the gitops praxis-proxy chart's `spokeGateways` keys (and the lightspeed-hub chart's `adapter.allowedTargets`) |
+| `REPLACE-ME-gateway-namespace` | NetworkPolicy `namespaceSelector` | namespace running the policy gateway pods |
+| (commented out) | `--allowed-targets` | fail-fast allow-list of spoke names (comma-separated, e.g. `east,west`); empty (default) = no enforcement — the admission policy is the hard gate either way |
 | (commented out) | `--run-token-audience` | optional reader-token audience; required to enable the execution-token split |
 | (commented out) | `--execution-token-audience` / env `EXECUTION_TOKEN_AUDIENCE` | optional execution-only token audience; when non-empty, `--run-token-audience` is required |
 
 All other flags mirror the adapter's own defaults (`--listen=:8443`,
-`--target-header=X-Hub-Cluster`, M3 bounds: `--clock-skew=30s`,
+`--target-header=X-Hub-Cluster`, bounds: `--clock-skew=30s`,
 `--stream-deadline=30m`, `--renewal-timeout=15m`,
 `--max-credential-pauses=3`, `--terminal-cleanup-grace=1m`,
 `--sweep-interval=5s`, card flags per the config source). `--namespace`
@@ -63,29 +63,27 @@ The adapter serves **TLS on port 8443**: the Service carries
 a2a-adapter-serving-cert`, so OpenShift's service-ca operator mints and
 rotates a serving certificate into that Secret; the Deployment mounts it
 at `/etc/a2a-adapter/tls` and passes `--tls-cert-file`/`--tls-key-file`.
-This is required in production because praxis-proxy's `a2aUpstream` hop
+This is required in production because the gateway proxy's upstream hop
 connects over TLS and verifies the service-serving CA. Plain HTTP (both
 TLS flags empty) is a **local dev only** shape. Note the annotation VALUE
 is the literal Secret name — kustomize's `namePrefix` does not rewrite it
 — so the Deployment mounts the same unprefixed name.
 
-## Internal-only behind Praxis — do not add a Route
+## Internal-only behind the policy gateway — do not add a Route
 
 The Service is `ClusterIP` only and the NetworkPolicy admits ingress
-solely from the Praxis namespace, over the TLS port 8443. `/healthz` is
-unauthenticated (kubelet probes, HTTPS against the serving cert). This
-mirrors the gitops repo's chart
-(`charts/all/lightspeed-hub`), which is the fully-wired deployment for the
-validated pattern — keep the RBAC of the two in sync (`role.yaml` here,
-`templates/run-token-writer-rbac.yaml` there).
+solely from the policy gateway's namespace, over the TLS port 8443.
+`/healthz` is unauthenticated (kubelet probes, HTTPS against the serving
+cert). Keep the RBAC of this component and any downstream deployment
+manifest in sync.
 
 ## RBAC
 
 Dedicated SA (`a2a-adapter`) with a Role in the run namespace (this
 component deploys everything into `openshift-lightspeed`, which doubles as
-the run namespace per the design's §8.3 single-namespace shape):
+the run namespace):
 
-- `secrets`: create/get/update/delete (run-token writer + §5.5 terminal
+- `secrets`: create/get/update/delete (run-token writer + terminal
   cleanup)
 - `agenticruns`: get/list/watch/update (annotation bookkeeping, revision
   feedback, and approved-analysis/revision attribution; never status). The

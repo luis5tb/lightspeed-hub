@@ -92,8 +92,8 @@ func TestResolveTarget(t *testing.T) {
 }
 
 func TestTruncateLabelValueMatchesRepoC(t *testing.T) {
-	// Exact port of repo C spoke.go:69-75 — the adapter's label values
-	// must byte-match what repo C computes from spec.targetCluster.
+	// Exact port of the operator spoke.go:69-75 — the adapter's label values
+	// must byte-match what the operator computes from spec.targetCluster.
 	short := "spoke-a"
 	if got := TruncateLabelValue(short); got != short {
 		t.Errorf("short value changed: %q", got)
@@ -114,7 +114,7 @@ func TestTruncateLabelValueMatchesRepoC(t *testing.T) {
 		t.Error("truncation must be deterministic")
 	}
 	// Empty target (hub-local run) passes through as the empty value,
-	// matching repo C's label write for empty spec.targetCluster.
+	// matching the operator's label write for empty spec.targetCluster.
 	if got := TruncateLabelValue(""); got != "" {
 		t.Errorf("empty value changed: %q", got)
 	}

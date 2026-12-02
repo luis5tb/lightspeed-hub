@@ -23,7 +23,7 @@ with its own targets: `make build-a2a-adapter`, `make test-a2a-adapter`,
 `make image-a2a-adapter`, `make deploy-a2a-adapter`. See
 `docs/a2a-adapter.md`. Its `go.mod` replaces
 `lightspeed-agentic-operator/api` with the sibling checkout at
-`../../lightspeed-agentic-operator/api` (branch `a2a-support`) — those
+`../../lightspeed-agentic-operator/api` (a compatible lightspeed-agentic-operator checkout) — those
 targets require that checkout to exist.
 
 ## Conventions
